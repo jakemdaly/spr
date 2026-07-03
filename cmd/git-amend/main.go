@@ -34,6 +34,9 @@ func init() {
 }
 
 func main() {
+	// If git launched us as the no-op editor, exit immediately.
+	realgit.HandleNoopEditor()
+
 	var opts opts
 	_, err := flags.Parse(&opts)
 	check(err)

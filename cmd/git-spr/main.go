@@ -188,6 +188,9 @@ func handleConfig(cfg *config.Config, gitcmd git.GitInterface, args []string) {
 }
 
 func main() {
+	// If git launched us as the no-op editor, exit immediately.
+	realgit.HandleNoopEditor()
+
 	// Handle internal _edit-sequence command before any git/config initialization.
 	// This is invoked by git as a sequence editor during 'spr edit'.
 	handleEditSequence()

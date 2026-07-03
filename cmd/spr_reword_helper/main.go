@@ -12,6 +12,9 @@ import (
 )
 
 func main() {
+	// If git launched us as the no-op editor, exit immediately.
+	realgit.HandleNoopEditor()
+
 	filename := os.Args[1]
 	gitcmd := realgit.NewGitCmd(config.DefaultConfig())
 	if !strings.HasSuffix(filename, "COMMIT_EDITMSG") {

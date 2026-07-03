@@ -61,7 +61,7 @@ type gitcmd struct {
 }
 
 func (c *gitcmd) Git(argStr string, output *string) error {
-	return c.GitWithEditor(argStr, output, "/usr/bin/true")
+	return c.GitWithEditor(argStr, output, noopEditor())
 }
 
 func (c *gitcmd) MustGit(argStr string, output *string) {
