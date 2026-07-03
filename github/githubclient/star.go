@@ -50,11 +50,18 @@ func (c *client) MaybeStar(ctx context.Context, cfg *config.Config) {
 			line = strings.TrimSpace(line)
 			if line != "n" {
 				log.Debug().Msg("MaybeStar : adding star")
-				c.addStar(ctx)
+				// Adding a star must never be fatal - some accounts (e.g.
+				// Enterprise Managed Users) are not permitted to star repos.
+				if err := c.addStar(ctx); err != nil {
+					log.Debug().Err(err).Msg("MaybeStar : addStar failed")
+					fmt.Println("(couldn't add star - that's ok, carrying on)")
+				} else {
+					fmt.Println("Thank You! Happy Coding!")
+				}
+				// Mark handled regardless so we don't prompt (or fail) again.
 				cfg.State.Stargazer = true
 				rake.LoadSources(cfg.State,
 					rake.YamlFileWriter(config_parser.InternalConfigFilePath()))
-				fmt.Println("Thank You! Happy Coding!")
 			}
 		}
 	}
@@ -95,12 +102,14 @@ func (c *client) isStar(ctx context.Context) (bool, error) {
 	}
 }
 
-func (c *client) addStar(ctx context.Context) {
+func (c *client) addStar(ctx context.Context) error {
 	resp, err := c.api.StarGetRepo(ctx, sprRepoOwner, sprRepoName)
-	check(err)
+	if err != nil {
+		return err
+	}
 
 	_, err = c.api.StarAdd(ctx, genclient.AddStarInput{
 		StarrableId: resp.Repository.Id,
 	})
-	check(err)
+	return err
 }
