@@ -5,11 +5,13 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/ejoffe/rake"
 	"github.com/ejoffe/spr/config"
 	"github.com/ejoffe/spr/config/config_parser"
+	"github.com/ejoffe/spr/git"
 	"github.com/ejoffe/spr/git/realgit"
 	"github.com/ejoffe/spr/github/githubclient"
 	"github.com/ejoffe/spr/spr"
@@ -71,6 +73,120 @@ func handleEditSequence() {
 	os.Exit(0)
 }
 
+// configField pairs a repo config key (its yaml name) with a pointer to the
+// underlying struct field, so config values can be read and written generically.
+type configField struct {
+	key string
+	ptr interface{}
+}
+
+// repoConfigFields returns the settable repo config keys in declaration order.
+func repoConfigFields(cfg *config.Config) []configField {
+	var fields []configField
+	rake.IterConfig(cfg.Repo, func(ptr interface{}, path rake.Path, tags map[string]string) {
+		yamlTag, ok := tags["yaml"]
+		if !ok {
+			return
+		}
+		key := strings.Split(yamlTag, ",")[0] // strip ",omitempty" etc.
+		if key == "" || key == "-" {
+			return
+		}
+		fields = append(fields, configField{key: key, ptr: ptr})
+	})
+	return fields
+}
+
+func formatConfigValue(ptr interface{}) string {
+	switch v := ptr.(type) {
+	case *string:
+		return *v
+	case *int:
+		return strconv.Itoa(*v)
+	case *bool:
+		return strconv.FormatBool(*v)
+	case *[]string:
+		return strings.Join(*v, ",")
+	default:
+		return fmt.Sprintf("%v", ptr)
+	}
+}
+
+// handleConfig implements `git spr config [<key> [<value>]]`, reading and
+// writing the repository .spr.yml. It runs before GitHub client creation so it
+// never requires a token or network access.
+//
+// Usage:
+//
+//	git spr config                 list all repo config keys and values
+//	git spr config <key>           print the value of one key
+//	git spr config <key> <value>   set a key and write .spr.yml
+func handleConfig(cfg *config.Config, gitcmd git.GitInterface, args []string) {
+	fields := repoConfigFields(cfg)
+
+	// No key: list everything.
+	if len(args) == 0 {
+		for _, f := range fields {
+			fmt.Printf("%s=%s\n", f.key, formatConfigValue(f.ptr))
+		}
+		os.Exit(0)
+	}
+
+	key := args[0]
+	var target *configField
+	for i := range fields {
+		if fields[i].key == key {
+			target = &fields[i]
+			break
+		}
+	}
+	if target == nil {
+		fmt.Fprintf(os.Stderr, "unknown config key: %s\nrun 'git spr config' to list valid keys\n", key)
+		os.Exit(1)
+	}
+
+	// One arg: print the value.
+	if len(args) == 1 {
+		fmt.Println(formatConfigValue(target.ptr))
+		os.Exit(0)
+	}
+
+	// Two+ args: set the value.
+	value := args[1]
+
+	// Validation for keys with constraints.
+	if key == "githubBranch" && strings.Contains(value, "/") {
+		fmt.Fprintf(os.Stderr, "invalid githubBranch %q: branch name must not contain '/'\n", value)
+		os.Exit(1)
+	}
+
+	switch p := target.ptr.(type) {
+	case *string:
+		*p = value
+	case *int:
+		n, err := strconv.Atoi(value)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "invalid integer value for %s: %q\n", key, value)
+			os.Exit(1)
+		}
+		*p = n
+	case *bool:
+		b, err := strconv.ParseBool(value)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "invalid boolean value for %s: %q (use true/false)\n", key, value)
+			os.Exit(1)
+		}
+		*p = b
+	default:
+		fmt.Fprintf(os.Stderr, "config key %s is not settable from the CLI; edit .spr.yml directly\n", key)
+		os.Exit(1)
+	}
+
+	rake.LoadSources(cfg.Repo, rake.YamlFileWriter(config_parser.RepoConfigFilePath(gitcmd)))
+	fmt.Printf("%s=%s\n", key, formatConfigValue(target.ptr))
+	os.Exit(0)
+}
+
 func main() {
 	// Handle internal _edit-sequence command before any git/config initialization.
 	// This is invoked by git as a sequence editor during 'spr edit'.
@@ -87,6 +203,14 @@ func main() {
 	}
 
 	cfg := config_parser.ParseConfig(gitcmd)
+
+	// Handle `git spr config` before GitHub client creation so it works with no
+	// token and no network, and even when the stored base branch is currently
+	// invalid (so it can be used to fix it).
+	if len(os.Args) >= 2 && os.Args[1] == "config" {
+		handleConfig(cfg, gitcmd, os.Args[2:])
+		return
+	}
 
 	err = config_parser.CheckConfig(cfg)
 	if err != nil {
@@ -346,6 +470,17 @@ VERSION: fork of {{.Version}}
 				return nil
 			},
 		},
+			{
+				Name:      "config",
+				Usage:     "Get or set repository config values in .spr.yml",
+				ArgsUsage: "[<key> [<value>]]",
+				Action: func(c *cli.Context) error {
+					// Handled early in main() before client creation; this
+					// registration exists for help/discoverability.
+					handleConfig(cfg, gitcmd, c.Args().Slice())
+					return nil
+				},
+			},
 			{
 				Name:  "version",
 				Usage: "Show version info",
