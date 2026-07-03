@@ -26,9 +26,9 @@
             vendorHash = "sha256-VB7OJ8UkZ0WhEM5l2wR3xA1yxZcr+G+FLt3MxNY83Tg=";
 
             subPackages = [
-              "cmd/spr"
-              "cmd/amend"
-              "cmd/reword"
+              "cmd/git-spr"
+              "cmd/git-amend"
+              "cmd/spr_reword_helper"
             ];
 
             ldflags = [
@@ -38,12 +38,6 @@
               "-X main.date=${date}"
               "-X main.builtBy=nix"
             ];
-
-            postInstall = ''
-              mv $out/bin/spr $out/bin/git-spr
-              mv $out/bin/amend $out/bin/git-amend
-              mv $out/bin/reword $out/bin/spr_reword_helper
-            '';
 
             meta = with pkgs.lib; {
               description = "Stacked Pull Requests on GitHub";

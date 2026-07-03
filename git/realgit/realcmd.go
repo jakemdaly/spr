@@ -89,6 +89,10 @@ func (c *gitcmd) GitWithEditor(argStr string, output *string, editorCmd string) 
 	if c.config.User.LogGitCommands {
 		fmt.Printf("> git %s\n", argStr)
 	}
+	// Git invokes the editor via `sh -c` even on Windows, where backslashes in a
+	// path are treated as escape characters. Use forward slashes so the editor
+	// path survives (Git for Windows accepts forward-slash paths).
+	editorCmd = strings.ReplaceAll(editorCmd, "\\", "/")
 	args := []string{
 		"-c", fmt.Sprintf("core.editor=%s", editorCmd),
 		"-c", "commit.verbose=false",
