@@ -258,7 +258,7 @@ func TestBody_StackOrder(t *testing.T) {
 
 	// Stack should be in reverse order (3, 2, 1)
 	// Find the stack section
-	stackStart := strings.Index(result, "- #")
+	stackStart := strings.Index(result, "- [")
 	assert.Greater(t, stackStart, -1, "Should find stack markdown")
 
 	stackSection := (result)[stackStart:]
@@ -432,9 +432,9 @@ func TestBody_WithTitlesVsWithoutTitles(t *testing.T) {
 	// Should NOT contain PR titles
 	assert.NotContains(t, resultNoTitles, "First PR")
 	assert.NotContains(t, resultNoTitles, "Second PR")
-	// Should only contain numbers
-	assert.Contains(t, resultNoTitles, "- #1")
-	assert.Contains(t, resultNoTitles, "- #2")
+	// Should only contain numbers (with stack position prefix)
+	assert.Contains(t, resultNoTitles, "[1/2] #1")
+	assert.Contains(t, resultNoTitles, "[2/2] #2")
 
 	// Test with titles
 	templatizerWithTitles := NewStackTemplatizer(true)
@@ -467,7 +467,7 @@ func TestBody_Structure(t *testing.T) {
 	assert.True(t, strings.HasPrefix(result, "Commit body content"))
 
 	// Should have stack markdown
-	assert.Contains(t, result, "- #1")
+	assert.Contains(t, result, "[1/1] #1")
 
 	// Should end with manual merge notice
 	assert.True(t, strings.HasSuffix(result, "Do not merge manually using the UI - doing so may have unexpected results.*"))
@@ -583,7 +583,7 @@ It even includes some **markdown** formatting.
 
 ---
 **Stack**:
-- #2 ⬅
+- [1/1] #2 ⬅
 ---
 ⚠️ *Part of a stack created by [spr](https://github.com/ejoffe/spr). Do not merge manually using the UI - doing so may have unexpected results.*`,
 		},
@@ -600,8 +600,8 @@ It even includes some **markdown** formatting.
 
 ---
 **Stack**:
-- #2 ⬅
-- #1
+- [2/2] #2 ⬅
+- [1/2] #1
 ---
 ⚠️ *Part of a stack created by [spr](https://github.com/ejoffe/spr). Do not merge manually using the UI - doing so may have unexpected results.*`,
 			commit: descriptiveCommit,

@@ -23,6 +23,9 @@ func ManualMergeNotice() string {
 
 func FormatStackMarkdown(commit git.Commit, stack []*github.PullRequest, showPrTitlesInStack bool) string {
 	var buf bytes.Buffer
+	total := len(stack)
+	// stack is ordered bottom-first; render top-first so the newest commit is
+	// listed at the top. Position is 1-based from the bottom of the stack.
 	for i := len(stack) - 1; i >= 0; i-- {
 		isCurrent := stack[i].Commit == commit
 		var suffix string
@@ -38,7 +41,7 @@ func FormatStackMarkdown(commit git.Commit, stack []*github.PullRequest, showPrT
 			prTitle = ""
 		}
 
-		buf.WriteString(fmt.Sprintf("- %s#%d%s\n", prTitle, stack[i].Number, suffix))
+		buf.WriteString(fmt.Sprintf("- [%d/%d] %s#%d%s\n", i+1, total, prTitle, stack[i].Number, suffix))
 	}
 
 	return buf.String()
